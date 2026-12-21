@@ -36,3 +36,7 @@ jobs:
             git pull --rebase origin main
             git push origin HEAD:main
           fi
+      - name: Tell Bing about the pages (IndexNow)
+        run: |
+          sleep 60
+          python3 .github/scripts/indexnow.py
