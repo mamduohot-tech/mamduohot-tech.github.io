@@ -78,7 +78,33 @@ for m in SEC.finditer(idx):
 if len(guides) < 5:
     sys.exit(f"build_guides: only {len(guides)} guides found, refusing to continue")
 
-EXTRA_CSS = (".crumb{font-size:14px;margin:0 0 10px;opacity:.85}.crumb a{color:#fff}"
+# Optional extra content per guide (buying tips and FAQ), kept out of index.html
+# so the main page stays short: .github/guide-extra.json {slug: {tips, faq}}.
+EXTRA_PATH = os.path.join(ROOT, ".github", "guide-extra.json")
+EXTRA = {}
+if os.path.isfile(EXTRA_PATH):
+    with open(EXTRA_PATH, encoding="utf-8") as f:
+        EXTRA = json.load(f)
+
+_today = datetime.date.today()
+YEAR = _today.year + (1 if _today.month == 12 else 0)
+
+
+def extra_html(slug):
+    e = EXTRA.get(slug) or {}
+    out = ""
+    if e.get("tips"):
+        lis = "".join(f"<li><strong>{html.escape(h)}:</strong> {html.escape(t)}</li>" for h, t in e["tips"])
+        out += f'<section class="tips"><h2>كيف تختار؟</h2><ul>{lis}</ul></section>'
+    if e.get("faq"):
+        qs = "".join(f"<h3>{html.escape(q)}</h3><p>{html.escape(a)}</p>" for q, a in e["faq"])
+        out += f'<section class="faq"><h2>أسئلة شائعة</h2>{qs}</section>'
+    return out
+
+
+EXTRA_CSS = (".tips ul{margin:0;padding:0 18px}.tips li{margin:8px 0;line-height:1.8}"
+             ".faq h3{font-size:16px;margin:16px 0 4px}.faq h3:first-of-type{margin-top:4px}.faq p{margin:0;line-height:1.8}"
+             ".crumb{font-size:14px;margin:0 0 10px;opacity:.85}.crumb a{color:#fff}"
              "header .home{color:#fff;text-decoration:none;font-weight:600}"
              ".rel ul{margin:0;padding:0 18px}.rel li{margin:4px 0}.rel a{color:var(--acc);font-weight:600;text-decoration:none}"
              ".rel a.allg{display:inline-block;margin-top:12px;color:#fff;background:var(--acc);padding:6px 14px;border-radius:8px;text-decoration:none}")
@@ -89,7 +115,7 @@ SHARE_JS = r"""<script>(function(){var u=document.querySelector('link[rel=canoni
 today = datetime.date.today().isoformat()
 for g in guides:
     url = f"{SITE}{g['slug']}/"
-    page_title = f"{g['title']} | دليل الشراء الذكي"
+    page_title = f"{g['title']} {YEAR} | دليل الشراء الذكي"
     desc = g["lead"] or g["title"]
     if g["names"]:
         desc = f"{desc} ترشيحاتنا: {'، '.join(g['names'][:3])}."
@@ -97,14 +123,19 @@ for g in guides:
     same = [x for x in guides if x["group"] == g["group"] and x["slug"] != g["slug"]]
     others = [x for x in guides if x["group"] != g["group"]]
     rel = "".join(f'<li><a href="../{x["slug"]}/">{html.escape(x["title"])}</a></li>' for x in (same + others)[:8])
-    ld = json.dumps({"@context": "https://schema.org", "@graph": [
+    ld = {"@context": "https://schema.org", "@graph": [
         {"@type": "BreadcrumbList", "itemListElement": [
             {"@type": "ListItem", "position": 1, "name": "دليل الشراء الذكي", "item": SITE},
             {"@type": "ListItem", "position": 2, "name": g["group"], "item": f"{SITE}#{g['slug']}"},
             {"@type": "ListItem", "position": 3, "name": g["title"], "item": url}]},
         {"@type": "ItemList", "name": g["title"], "url": url,
          "itemListElement": [{"@type": "ListItem", "position": i + 1, "name": n} for i, n in enumerate(g["names"])]},
-    ]}, ensure_ascii=False).replace("</", "<\\/")
+    ]}
+    faq = (EXTRA.get(g["slug"]) or {}).get("faq")
+    if faq:
+        ld["@graph"].append({"@type": "FAQPage", "mainEntity": [
+            {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq]})
+    ld = json.dumps(ld, ensure_ascii=False).replace("</", "<\\/")
     page = (
         '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -125,7 +156,7 @@ for g in guides:
         f'<h1>{html.escape(g["title"])}</h1><p>{html.escape(g["lead"])}</p></div></header>'
         '<main class="w">'
         f'<section id="{g["slug"]}"><h2>{g["icon"]}الترشيحات</h2>{g["table"]}</section>'
-        f'{prime}'
+        f'{extra_html(g["slug"])}{prime}'
         f'<section class="rel"><h2>أدلة أخرى قد تهمك</h2><ul>{rel}</ul>'
         '<a class="allg" href="../">كل الأدلة والبحث</a></section>'
         f'{follow}{disclosure}</main>{footer}{SHARE_JS}{MARK}</body></html>'
