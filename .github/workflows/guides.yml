@@ -6,6 +6,7 @@ on:
     paths:
       - index.html
       - .github/scripts/build_guides.py
+      - .github/guide-extra.json
       - .github/workflows/guides.yml
   workflow_dispatch:
 
