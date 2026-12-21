@@ -1,0 +1,37 @@
+name: Build guide pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - index.html
+      - .github/scripts/build_guides.py
+      - .github/workflows/guides.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: guides
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build one page per guide
+        run: python3 .github/scripts/build_guides.py
+      - name: Commit generated pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Rebuild guide pages"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
