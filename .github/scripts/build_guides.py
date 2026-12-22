@@ -72,8 +72,11 @@ for m in SEC.finditer(idx):
     lead = text_of(lead_m.group(1)) if lead_m else ""
     table = one(r'<div class="tw">.*?</table></div>', body, f"table of {slug}").group(0)
     names = [text_of(n) for n in re.findall(r'<td data-l="المنتج"><a [^>]*>(.*?)</a>', table, re.S)]
+    asins = re.findall(r'<td data-l="المنتج"><a href="https://www\.amazon\.sa/dp/([A-Z0-9]{10})', table)
+    fits = [text_of(n) for n in re.findall(r'<td data-l="الأنسب لـ">(.*?)</td>', table, re.S)]
     guides.append(dict(slug=slug, group=group, keys=keys, title=title, lead=lead,
-                       icon=icon_m.group(0) if icon_m else "", table=table, names=names))
+                       icon=icon_m.group(0) if icon_m else "", table=table, names=names,
+                       asins=asins, fits=fits))
 
 if len(guides) < 5:
     sys.exit(f"build_guides: only {len(guides)} guides found, refusing to continue")
@@ -86,16 +89,60 @@ if os.path.isfile(EXTRA_PATH):
     with open(EXTRA_PATH, encoding="utf-8") as f:
         EXTRA = json.load(f)
 
+# Optional hub pages that gather several guides (e.g. ramadan/): .github/hubs.json
+# {hubslug: {title, lead, intro, sections: [{h, text, slugs}], when: [[time, what]], faq}}
+HUBS_PATH = os.path.join(ROOT, ".github", "hubs.json")
+HUBS = {}
+if os.path.isfile(HUBS_PATH):
+    with open(HUBS_PATH, encoding="utf-8") as f:
+        HUBS = json.load(f)
+
+
+def hub_links(slug):
+    out = ""
+    for hs, h in HUBS.items():
+        if any(slug in s.get("slugs", []) for s in h.get("sections", [])):
+            out += f'<p class="nf" style="border-color:var(--acc);background:#f0fdfa"><a href="../{hs}/" style="color:var(--acc);font-weight:700;text-decoration:none">{html.escape(h["title"])} ←</a> {html.escape(h.get("teaser", ""))}</p>'
+    return out
+
+
 _today = datetime.date.today()
 YEAR = _today.year + (1 if _today.month == 12 else 0)
+
+
+def reviews_html(g):
+    """«وش يقولون المشترين؟»: per-product summary of Amazon.sa buyer reviews, written
+    in our own words (guide-extra.json: reviews {ASIN: {good, bad, ret, amz}}, date)."""
+    e = EXTRA.get(g["slug"]) or {}
+    rv = e.get("reviews") or {}
+    cards = ""
+    for asin, name in zip(g["asins"], g["names"]):
+        r = rv.get(asin)
+        if not r or not (r.get("good") or r.get("bad")):
+            continue
+        meta = []
+        if r.get("ret"):
+            meta.append(f"الإرجاع: {html.escape(r['ret'])}")
+        if r.get("amz"):
+            meta.append("التوصيل من أمازون")
+        cards += (f'<div class="rv"><h3>{html.escape(name)}</h3>'
+                  + (f'<p><span class="up">يمدحون:</span> {html.escape(r["good"])}</p>' if r.get("good") else "")
+                  + (f'<p><span class="dn">يشتكون:</span> {html.escape(r["bad"])}</p>' if r.get("bad") else "")
+                  + (f'<p class="rvm">{" · ".join(meta)}</p>' if meta else "") + "</div>")
+    if not cards:
+        return ""
+    when = e.get("reviews_date", "")
+    note = f"ملخص بكلامنا لتقييمات المشترين في أمازون السعودية{(' (' + html.escape(when) + ')') if when else ''} — ما جربنا المنتجات بأنفسنا. شيّك على صفحة المنتج قبل الطلب."
+    return f'<section class="rvs"><h2>وش يقولون المشترين؟</h2><p class="rvn">{note}</p><div class="rvg">{cards}</div></section>'
 
 
 def extra_html(slug):
     e = EXTRA.get(slug) or {}
     out = ""
-    if e.get("tips"):
-        lis = "".join(f"<li><strong>{html.escape(h)}:</strong> {html.escape(t)}</li>" for h, t in e["tips"])
-        out += f'<section class="tips"><h2>كيف تختار؟</h2><ul>{lis}</ul></section>'
+    if e.get("tips") or e.get("notfor"):
+        lis = "".join(f"<li><strong>{html.escape(h)}:</strong> {html.escape(t)}</li>" for h, t in e.get("tips", []))
+        nf = f'<p class="nf"><strong>لمين ما يناسب؟</strong> {html.escape(e["notfor"])}</p>' if e.get("notfor") else ""
+        out += f'<section class="tips"><h2>كيف تختار؟</h2><ul>{lis}</ul>{nf}</section>'
     if e.get("faq"):
         qs = "".join(f"<h3>{html.escape(q)}</h3><p>{html.escape(a)}</p>" for q, a in e["faq"])
         out += f'<section class="faq"><h2>أسئلة شائعة</h2>{qs}</section>'
@@ -107,7 +154,19 @@ EXTRA_CSS = (".tips ul{margin:0;padding:0 18px}.tips li{margin:8px 0;line-height
              ".crumb{font-size:14px;margin:0 0 10px;opacity:.85}.crumb a{color:#fff}"
              "header .home{color:#fff;text-decoration:none;font-weight:600}"
              ".rel ul{margin:0;padding:0 18px}.rel li{margin:4px 0}.rel a{color:var(--acc);font-weight:600;text-decoration:none}"
-             ".rel a.allg{display:inline-block;margin-top:12px;color:#fff;background:var(--acc);padding:6px 14px;border-radius:8px;text-decoration:none}")
+             ".rel a.allg{display:inline-block;margin-top:12px;color:#fff;background:var(--acc);padding:6px 14px;border-radius:8px;text-decoration:none}"
+             ".nf{margin:12px 0 0;padding:10px 14px;border-right:4px solid #c2410c;background:#fff7ed;border-radius:8px;line-height:1.8}"
+             ".rvn{font-size:13px;color:var(--muted);margin:0 0 10px}.rvg{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}"
+             ".rv{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}.rv h3{font-size:15px;margin:0 0 6px}"
+             ".rv p{margin:4px 0;line-height:1.7;font-size:14px}.up{color:#15803d;font-weight:700}.dn{color:#b91c1c;font-weight:700}.rvm{color:var(--muted);font-size:13px!important}"
+             ".pickr{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 12px}.pickr p{margin:0 0 8px;font-weight:700}"
+             ".pickr button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:6px 12px;border-radius:999px;cursor:pointer;margin:0 0 6px 6px}"
+             ".pickr button.on{background:var(--acc);color:#fff;border-color:var(--acc)}tr.pick td{background:#ecfdf5}tr.dim{opacity:.45}"
+             ".hubsec{margin:18px 0}.hubsec ul{margin:0;padding:0 18px}.hubsec li{margin:6px 0;line-height:1.8}.hubsec li a{color:var(--acc);font-weight:700;text-decoration:none}"
+             ".when{counter-reset:w;list-style:none;padding:0!important}.when li{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px}")
+
+# «ساعدني أختار»: buttons from the "الأنسب لـ" cells; a click highlights the matching row.
+PICK_JS = r"""<script>(function(){var t=document.querySelector('main section table');if(!t)return;var rows=[].slice.call(t.querySelectorAll('tbody tr'));if(rows.length<2)return;var b=document.createElement('div');b.className='pickr';b.innerHTML='<p>ساعدني أختار: وش يهمك أكثر؟</p>';rows.forEach(function(r,i){var c=r.querySelector('td[data-l="الأنسب لـ"]');if(!c)return;var k=document.createElement('button');k.type='button';k.textContent=c.textContent.trim();k.onclick=function(){var on=k.classList.contains('on');[].forEach.call(b.querySelectorAll('button'),function(x){x.classList.remove('on')});rows.forEach(function(x){x.classList.remove('pick','dim')});if(!on){k.classList.add('on');rows.forEach(function(x,j){x.classList.add(j===i?'pick':'dim')});r.scrollIntoView({behavior:'smooth',block:'center'})}};b.appendChild(k)});var tw=t.closest('.tw')||t;tw.parentNode.insertBefore(b,tw)})();</script>"""
 page_style = style.replace("</style>", EXTRA_CSS + "</style>")
 
 SHARE_JS = r"""<script>(function(){var u=document.querySelector('link[rel=canonical]').href,t=document.querySelector('h1').textContent.trim(),s=document.querySelector('main section'),W=window.navigator,e=encodeURIComponent,x=e(t+' — دليل الشراء الذكي'),l=e(u),d=document.createElement('div');d.className='share';d.innerHTML='<span>شارك الدليل:</span><a target="_blank" rel="noopener" href="https://wa.me/?text='+x+'%20'+l+'">واتساب</a><a target="_blank" rel="noopener" href="https://x.com/intent/post?text='+x+'&url='+l+'">X</a><a target="_blank" rel="noopener" href="https://t.me/share/url?url='+l+'&text='+x+'">تيليجرام</a><button type="button">نسخ الرابط</button>';var b=d.querySelector('button');b.addEventListener('click',function(){if(W.share&&/Android|iPhone|iPad/i.test(W.userAgent)){W.share({title:t,url:u}).catch(function(){})}else if(W.clipboard){W.clipboard.writeText(u).then(function(){b.textContent='تم النسخ ✓';setTimeout(function(){b.textContent='نسخ الرابط'},2000)})}else{prompt('انسخ الرابط:',u)}});s.appendChild(d)})();</script>"""
@@ -156,15 +215,69 @@ for g in guides:
         f'<h1>{html.escape(g["title"])}</h1><p>{html.escape(g["lead"])}</p></div></header>'
         '<main class="w">'
         f'<section id="{g["slug"]}"><h2>{g["icon"]}الترشيحات</h2>{g["table"]}</section>'
-        f'{extra_html(g["slug"])}{prime}'
+        f'{reviews_html(g)}{extra_html(g["slug"])}{hub_links(g["slug"])}{prime}'
         f'<section class="rel"><h2>أدلة أخرى قد تهمك</h2><ul>{rel}</ul>'
         '<a class="allg" href="../">كل الأدلة والبحث</a></section>'
-        f'{follow}{disclosure}</main>{footer}{SHARE_JS}{MARK}</body></html>'
+        f'{follow}{disclosure}</main>{footer}{SHARE_JS}{PICK_JS}{MARK}</body></html>'
     )
     write(f"{g['slug']}/index.html", page)
 
+gmap = {g["slug"]: g for g in guides}
+for hs, h in HUBS.items():
+    url = f"{SITE}{hs}/"
+    ptitle = f"{h['title']} {YEAR} | دليل الشراء الذكي"
+    desc = h.get("lead", h["title"])[:300]
+    secs, items = "", []
+    for s in h.get("sections", []):
+        lis = ""
+        for sl in s.get("slugs", []):
+            g = gmap.get(sl)
+            if not g:
+                continue
+            items.append(g)
+            top = f" — أعلى ترشيح: {html.escape(g['names'][0])} ({html.escape(g['fits'][0])})" if g["names"] and g["fits"] else ""
+            lis += f'<li><a href="../{sl}/">{html.escape(g["title"])}</a>{top}</li>'
+        if lis:
+            secs += f'<section class="hubsec"><h2>{html.escape(s["h"])}</h2><p>{html.escape(s.get("text", ""))}</p><ul>{lis}</ul></section>'
+    when = "".join(f"<li><strong>{html.escape(a)}:</strong> {html.escape(b)}</li>" for a, b in h.get("when", []))
+    whens = f'<section class="hubsec"><h2>{html.escape(h.get("when_title", "متى تشتري؟"))}</h2><ol class="when">{when}</ol></section>' if when else ""
+    faq = h.get("faq") or []
+    faqs = ("<section class=\"faq\"><h2>أسئلة شائعة</h2>" + "".join(f"<h3>{html.escape(q)}</h3><p>{html.escape(a)}</p>" for q, a in faq) + "</section>") if faq else ""
+    ld = {"@context": "https://schema.org", "@graph": [
+        {"@type": "BreadcrumbList", "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "دليل الشراء الذكي", "item": SITE},
+            {"@type": "ListItem", "position": 2, "name": h["title"], "item": url}]},
+        {"@type": "ItemList", "name": h["title"], "url": url,
+         "itemListElement": [{"@type": "ListItem", "position": i + 1, "url": f"{SITE}{g['slug']}/", "name": g["title"]} for i, g in enumerate(items)]}]}
+    if faq:
+        ld["@graph"].append({"@type": "FAQPage", "mainEntity": [
+            {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq]})
+    ld = json.dumps(ld, ensure_ascii=False).replace("</", "<\\/")
+    page = (
+        '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        f'<title>{html.escape(ptitle)}</title><meta name="description" content="{attr(desc)}">'
+        f'<link rel="canonical" href="{url}"><meta name="robots" content="index,follow,max-image-preview:large">'
+        '<meta name="theme-color" content="#14213d">'
+        f'<meta property="og:type" content="article"><meta property="og:title" content="{attr(ptitle)}">'
+        f'<meta property="og:description" content="{attr(desc)}"><meta property="og:url" content="{url}">'
+        f'<meta property="og:image" content="{SITE}og.png"><meta property="og:image:width" content="1200">'
+        '<meta property="og:image:height" content="630"><meta property="og:locale" content="ar_SA">'
+        '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="@SmartBuyGuideSA">'
+        f'<meta name="twitter:title" content="{attr(ptitle)}"><meta name="twitter:description" content="{attr(desc)}">'
+        f'<meta name="twitter:image" content="{SITE}og.png">'
+        f'<script type="application/ld+json">{ld}</script>{page_style}</head><body>'
+        '<header><div class="w">'
+        f'<p class="crumb"><a class="home" href="../">دليل الشراء الذكي</a> › {html.escape(h["title"])}</p>'
+        f'<h1>{html.escape(h["title"])}</h1><p>{html.escape(h.get("lead", ""))}</p></div></header>'
+        f'<main class="w"><section><p>{html.escape(h.get("intro", ""))}</p></section>{whens}{secs}{faqs}{prime}'
+        '<section class="rel"><a class="allg" href="../">كل الأدلة والبحث</a></section>'
+        f'{follow}{disclosure}</main>{footer}'
+        + SHARE_JS + MARK + '</body></html>')
+    write(f"{hs}/index.html", page)
+
 # Remove pages of guides that no longer exist (only folders this script made).
-slugs = {g["slug"] for g in guides}
+slugs = {g["slug"] for g in guides} | set(HUBS)
 for name in os.listdir(ROOT):
     p = os.path.join(ROOT, name, "index.html")
     if name not in slugs and os.path.isfile(p):
@@ -190,9 +303,9 @@ if new_idx != idx:
         sys.exit("build_guides: DOCTYPE check failed")
     write("index.html", new_idx)
 
-urls = [(SITE, "weekly")] + [(f"{SITE}{g['slug']}/", "weekly") for g in guides]
+urls = [(SITE, "weekly")] + [(f"{SITE}{hs}/", "weekly") for hs in HUBS] + [(f"{SITE}{g['slug']}/", "weekly") for g in guides]
 write("sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n'
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
       + "".join(f"  <url><loc>{u}</loc><lastmod>{today}</lastmod><changefreq>{c}</changefreq></url>\n" for u, c in urls)
       + "</urlset>\n")
-print(f"built {len(guides)} guide pages")
+print(f"built {len(guides)} guide pages and {len(HUBS)} hub pages")
