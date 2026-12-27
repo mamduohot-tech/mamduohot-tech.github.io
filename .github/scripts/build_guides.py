@@ -110,31 +110,6 @@ _today = datetime.date.today()
 YEAR = _today.year + (1 if _today.month == 12 else 0)
 
 
-def reviews_html(g):
-    """«وش يقولون المشترين؟»: per-product summary of Amazon.sa buyer reviews, written
-    in our own words (guide-extra.json: reviews {ASIN: {good, bad, ret, amz}}, date)."""
-    e = EXTRA.get(g["slug"]) or {}
-    rv = e.get("reviews") or {}
-    cards = ""
-    for asin, name in zip(g["asins"], g["names"]):
-        r = rv.get(asin)
-        if not r or not (r.get("good") or r.get("bad")):
-            continue
-        meta = []
-        if r.get("ret"):
-            meta.append(f"الإرجاع: {html.escape(r['ret'])}")
-        if r.get("amz"):
-            meta.append("التوصيل من أمازون")
-        cards += (f'<div class="rv"><h3>{html.escape(name)}</h3>'
-                  + (f'<p><span class="up">يمدحون:</span> {html.escape(r["good"])}</p>' if r.get("good") else "")
-                  + (f'<p><span class="dn">يشتكون:</span> {html.escape(r["bad"])}</p>' if r.get("bad") else "")
-                  + (f'<p class="rvm">{" · ".join(meta)}</p>' if meta else "") + "</div>")
-    if not cards:
-        return ""
-    when = e.get("reviews_date", "")
-    note = f"ملخص بكلامنا لتقييمات المشترين في أمازون السعودية{(' (' + html.escape(when) + ')') if when else ''} — ما جربنا المنتجات بأنفسنا. شيّك على صفحة المنتج قبل الطلب."
-    return f'<section class="rvs"><h2>وش يقولون المشترين؟</h2><p class="rvn">{note}</p><div class="rvg">{cards}</div></section>'
-
 
 def extra_html(slug):
     e = EXTRA.get(slug) or {}
@@ -156,9 +131,6 @@ EXTRA_CSS = (".tips ul{margin:0;padding:0 18px}.tips li{margin:8px 0;line-height
              ".rel ul{margin:0;padding:0 18px}.rel li{margin:4px 0}.rel a{color:var(--acc);font-weight:600;text-decoration:none}"
              ".rel a.allg{display:inline-block;margin-top:12px;color:#fff;background:var(--acc);padding:6px 14px;border-radius:8px;text-decoration:none}"
              ".nf{margin:12px 0 0;padding:10px 14px;border-right:4px solid #c2410c;background:#fff7ed;border-radius:8px;line-height:1.8}"
-             ".rvn{font-size:13px;color:var(--muted);margin:0 0 10px}.rvg{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}"
-             ".rv{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}.rv h3{font-size:15px;margin:0 0 6px}"
-             ".rv p{margin:4px 0;line-height:1.7;font-size:14px}.up{color:#15803d;font-weight:700}.dn{color:#b91c1c;font-weight:700}.rvm{color:var(--muted);font-size:13px!important}"
              ".pickr{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 12px}.pickr p{margin:0 0 8px;font-weight:700}"
              ".pickr button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:6px 12px;border-radius:999px;cursor:pointer;margin:0 0 6px 6px}"
              ".pickr button.on{background:var(--acc);color:#fff;border-color:var(--acc)}tr.pick td{background:#ecfdf5}tr.dim{opacity:.45}"
@@ -212,10 +184,10 @@ for g in guides:
         f'<script type="application/ld+json">{ld}</script>{page_style}</head><body>'
         '<header><div class="w">'
         f'<p class="crumb"><a class="home" href="../">دليل الشراء الذكي</a> › {html.escape(g["group"])}</p>'
-        f'<h1>{html.escape(g["title"])}</h1><p>{html.escape(g["lead"])}</p></div></header>'
+        f'<h1>{html.escape(g["title"])}</h1><p>{html.escape(g["lead"])}</p><p class="disc">بصفتي مشارك لأمازون، فإنني أكسب من عمليات الشراء المؤهلة.</p></div></header>'
         '<main class="w">'
         f'<section id="{g["slug"]}"><h2>{g["icon"]}الترشيحات</h2>{g["table"]}</section>'
-        f'{reviews_html(g)}{extra_html(g["slug"])}{hub_links(g["slug"])}{prime}'
+        f'{extra_html(g["slug"])}{hub_links(g["slug"])}{prime}'
         f'<section class="rel"><h2>أدلة أخرى قد تهمك</h2><ul>{rel}</ul>'
         '<a class="allg" href="../">كل الأدلة والبحث</a></section>'
         f'{follow}{disclosure}</main>{footer}{SHARE_JS}{PICK_JS}{MARK}</body></html>'
@@ -269,7 +241,7 @@ for hs, h in HUBS.items():
         f'<script type="application/ld+json">{ld}</script>{page_style}</head><body>'
         '<header><div class="w">'
         f'<p class="crumb"><a class="home" href="../">دليل الشراء الذكي</a> › {html.escape(h["title"])}</p>'
-        f'<h1>{html.escape(h["title"])}</h1><p>{html.escape(h.get("lead", ""))}</p></div></header>'
+        f'<h1>{html.escape(h["title"])}</h1><p>{html.escape(h.get("lead", ""))}</p><p class="disc">بصفتي مشارك لأمازون، فإنني أكسب من عمليات الشراء المؤهلة.</p></div></header>'
         f'<main class="w"><section><p>{html.escape(h.get("intro", ""))}</p></section>{whens}{secs}{faqs}{prime}'
         '<section class="rel"><a class="allg" href="../">كل الأدلة والبحث</a></section>'
         f'{follow}{disclosure}</main>{footer}'
