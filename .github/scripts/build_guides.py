@@ -124,6 +124,34 @@ def extra_html(slug):
     return out
 
 
+def dp(asin, text):
+    return f'<a class="btn" href="https://www.amazon.sa/dp/{asin}?tag=smartbuyg0f85-21" rel="nofollow sponsored noopener" target="_blank">{html.escape(text)}</a>'
+
+
+def answer_html(slug):
+    rows = (EXTRA.get(slug) or {}).get("answer")
+    if not rows:
+        return ""
+    lis = "".join(f"<li><strong>{html.escape(h)}:</strong> {html.escape(t)} {dp(a, 'عرض المنتج')}</li>" for h, t, a in rows)
+    return f'<div class="ans"><h2>الجواب السريع</h2><ul>{lis}</ul></div>'
+
+
+def compare_html(slug):
+    c = (EXTRA.get(slug) or {}).get("compare")
+    if not c:
+        return ""
+    head = "".join(f'<th scope="col">{html.escape(x)}</th>' for x in c["cols"])
+    body = "".join('<tr><th scope="row">' + html.escape(r[0]) + "</th>" + "".join(f"<td>{html.escape(x)}</td>" for x in r[1:]) + "</tr>" for r in c["rows"])
+    btns = "".join(f"<td>{dp(a, 'عرض المنتج')}</td>" for a in c["asins"])
+    return (f'<section class="cmp"><h2>{html.escape(c["title"])}</h2><table><thead><tr><td></td>{head}</tr></thead>'
+            f'<tbody>{body}<tr><td></td>{btns}</tr></tbody></table><p><strong>الخلاصة:</strong> {html.escape(c["verdict"])}</p></section>')
+
+
+def note_html(slug):
+    n = (EXTRA.get(slug) or {}).get("note")
+    return f'<div class="note">{html.escape(n)}</div>' if n else ""
+
+
 EXTRA_CSS = (".tips ul{margin:0;padding:0 18px}.tips li{margin:8px 0;line-height:1.8}"
              ".faq h3{font-size:16px;margin:16px 0 4px}.faq h3:first-of-type{margin-top:4px}.faq p{margin:0;line-height:1.8}"
              ".crumb{font-size:14px;margin:0 0 10px;opacity:.85}.crumb a{color:#fff}"
@@ -134,6 +162,9 @@ EXTRA_CSS = (".tips ul{margin:0;padding:0 18px}.tips li{margin:8px 0;line-height
              ".pickr{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 12px}.pickr p{margin:0 0 8px;font-weight:700}"
              ".pickr button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:6px 12px;border-radius:999px;cursor:pointer;margin:0 0 6px 6px}"
              ".pickr button.on{background:var(--acc);color:#fff;border-color:var(--acc)}tr.pick td{background:#ecfdf5}tr.dim{opacity:.45}"
+             ".ans{background:#f0fdfa;border:1px solid var(--acc);border-radius:10px;padding:14px 16px;margin:0 0 18px}.ans h2{font-size:18px}.ans ul{margin:0;padding:0 18px}.ans li{margin:10px 0;line-height:1.8}"
+             ".btn{display:inline-block;font-size:14px;color:#fff;background:var(--acc);padding:5px 12px;border-radius:6px;text-decoration:none;white-space:nowrap}"
+             ".cmp table{table-layout:fixed}.cmp thead th{font-size:15px;color:var(--ink)}.cmp p{margin:14px 0 0;line-height:1.8}"
              ".hubsec{margin:18px 0}.hubsec ul{margin:0;padding:0 18px}.hubsec li{margin:6px 0;line-height:1.8}.hubsec li a{color:var(--acc);font-weight:700;text-decoration:none}"
              ".when{counter-reset:w;list-style:none;padding:0!important}.when li{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px}")
 
@@ -146,7 +177,8 @@ SHARE_JS = r"""<script>(function(){var u=document.querySelector('link[rel=canoni
 today = datetime.date.today().isoformat()
 for g in guides:
     url = f"{SITE}{g['slug']}/"
-    page_title = f"{g['title']} {YEAR} | دليل الشراء الذكي"
+    seo = (EXTRA.get(g["slug"]) or {}).get("seo_title")
+    page_title = f"{seo or g['title'] + ' ' + str(YEAR)} | دليل الشراء الذكي"
     desc = g["lead"] or g["title"]
     if g["names"]:
         desc = f"{desc} ترشيحاتنا: {'، '.join(g['names'][:3])}."
@@ -186,8 +218,8 @@ for g in guides:
         f'<p class="crumb"><a class="home" href="../">دليل الشراء الذكي</a> › {html.escape(g["group"])}</p>'
         f'<h1>{html.escape(g["title"])}</h1><p>{html.escape(g["lead"])}</p><p class="disc">بصفتي مشارك لأمازون، فإنني أكسب من عمليات الشراء المؤهلة.</p></div></header>'
         '<main class="w">'
-        f'<section id="{g["slug"]}"><h2>{g["icon"]}الترشيحات</h2>{g["table"]}</section>'
-        f'{extra_html(g["slug"])}{hub_links(g["slug"])}{prime}'
+        f'<section id="{g["slug"]}">{answer_html(g["slug"])}<h2>{g["icon"]}الترشيحات</h2>{g["table"]}</section>{compare_html(g["slug"])}'
+        f'{extra_html(g["slug"])}{note_html(g["slug"])}{hub_links(g["slug"])}{prime}'
         f'<section class="rel"><h2>أدلة أخرى قد تهمك</h2><ul>{rel}</ul>'
         '<a class="allg" href="../">كل الأدلة والبحث</a></section>'
         f'{follow}{disclosure}</main>{footer}{SHARE_JS}{PICK_JS}{MARK}</body></html>'
